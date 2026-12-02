@@ -1,6 +1,8 @@
 package ru.rutmiit.basketball.dto;
 
-public record TeamSummary(
+import java.util.UUID;
+
+public record TeamSummary(UUID id,
    String name,
    String city,
    String description,

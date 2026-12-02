@@ -1,5 +1,7 @@
 package ru.rutmiit.basketball.services;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.rutmiit.basketball.dto.AddTeamDto;
@@ -10,6 +12,7 @@ import ru.rutmiit.basketball.services.exceptions.TeamAlreadyExistsException;
 import ru.rutmiit.basketball.services.exceptions.TeamNotFoundException;
 
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
@@ -32,8 +35,13 @@ public class TeamServiceImpl implements TeamService {
     }
 
     @Override
+    public Page<TeamSummary> allTeamsPaginated(Pageable pageable) {
+        return teamRepository.findAll(pageable).map(this::toSummary);
+    }
+
+    @Override
     @Transactional
-    public void addTeam(AddTeamDto form) {
+    public TeamSummary addTeam(AddTeamDto form) {
         String name = form.getName().trim();
         if (teamRepository.existsByNameIgnoreCase(name)) {
             throw new TeamAlreadyExistsException();
@@ -41,6 +49,7 @@ public class TeamServiceImpl implements TeamService {
         Team team = new Team();
         copyFields(form, team);
         teamRepository.saveAndFlush(team);
+        return toSummary(team);
     }
 
     @Override
@@ -68,8 +77,29 @@ public class TeamServiceImpl implements TeamService {
 
     @Override
     @Transactional
+    public TeamSummary updateTeam(UUID id, AddTeamDto form) {
+        Team team = findTeam(id);
+        String newName = form.getName().trim();
+        if (!team.getName().equalsIgnoreCase(newName)
+                && teamRepository.existsByNameIgnoreCase(newName)) {
+            throw new TeamAlreadyExistsException();
+        }
+        copyFields(form, team);
+        teamRepository.flush();
+        return toSummary(team);
+    }
+
+    @Override
+    @Transactional
     public void removeTeam(String teamName) {
         teamRepository.delete(findTeam(teamName));
+        teamRepository.flush();
+    }
+
+    @Override
+    @Transactional
+    public void removeTeam(UUID id) {
+        teamRepository.delete(findTeam(id));
         teamRepository.flush();
     }
 
@@ -85,8 +115,18 @@ public class TeamServiceImpl implements TeamService {
         target.setFoundedYear(source.getFoundedYear());
     }
 
+    @Override
+    public TeamSummary teamDetails(UUID id) {
+        return toSummary(findTeam(id));
+    }
+
     private TeamSummary toSummary(Team team) {
-        return new TeamSummary(team.getName(), team.getCity(),
+        return new TeamSummary(team.getId(), team.getName(), team.getCity(),
                 team.getDescription(), team.getFoundedYear());
+    }
+
+    private Team findTeam(UUID id) {
+        return teamRepository.findById(id)
+                .orElseThrow(() -> new TeamNotFoundException(id.toString()));
     }
 }
